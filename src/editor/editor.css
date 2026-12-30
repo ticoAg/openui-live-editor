@@ -1,0 +1,16 @@
+.oe-cell {
+  border-radius: 4px;
+  outline: none;
+  cursor: text;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.oe-cell:empty { display: inline-block; min-width: 1.5em; min-height: 1em; background: rgb(0 0 0 / 5%); }
+.oe-cell:hover { background: rgb(37 99 235 / 9%); }
+.oe-cell:focus { background: #fff; box-shadow: 0 0 0 2px #2563eb; }
+
+/* As the library's own DataTable: text cells wrap, number columns line up on the right. */
+.oe-table .openui-table-head:not(.openui-table-head--align-right) { text-align: start; --_openui-table-head-label-justify: flex-start; }
+.oe-table .openui-table-head--align-right { --_openui-table-head-label-justify: right; }
+.oe-table .openui-table-cell:not(.openui-table-cell--align-right) { text-align: start; white-space: normal; overflow-wrap: break-word; }
+.oe-table .openui-table-cell--align-right { font-variant-numeric: tabular-nums; }
