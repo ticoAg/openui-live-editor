@@ -26,3 +26,6 @@
   .oe-row-actions button { background: #fff; box-shadow: 0 0 0 1px #e4e4e7; border-radius: 0; }
   .oe-row-actions button:hover:not(:disabled) { background: #fff; }
 }
+
+.oe-block { white-space: normal; }
+.oe-source { display: block; width: 100%; margin: 0; padding: 8px 10px; border: 0; border-radius: 6px; outline: none; box-shadow: 0 0 0 2px #2563eb; resize: vertical; color: inherit; background: #fff; font: inherit; field-sizing: content; }
