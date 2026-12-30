@@ -16,6 +16,25 @@ export function pathOf(node: unknown, scope: Scope = {}): Path | null {
   return n.index.k === "Num" || n.index.k === "Str" ? [...object, n.index.v] : null;
 }
 
+/** The field that carries an object's own path through the renderer: sorting, filtering and copying keep it. */
+export const PATH = "oe__path";
+
+export function withPaths(value: unknown, path: Path = []): unknown {
+  if (Array.isArray(value)) return value.map((item, i) => withPaths(item, [...path, i]));
+  if (typeof value !== "object" || value === null) return value;
+  return { ...Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withPaths(item, [...path, key])])), [PATH]: JSON.stringify(path) };
+}
+
+/** Where an item of a list came from. A plain value has no path of its own: it is looked for, and must be there once. */
+export function itemPath(item: unknown, list: Path | null, data: unknown): Path | null {
+  const own = (item as Record<string, unknown> | null)?.[PATH];
+  if (typeof own === "string") return JSON.parse(own);
+  const all = list && read(data, list);
+  if (!Array.isArray(all) || (typeof item !== "string" && typeof item !== "number")) return null;
+  const at = all.indexOf(item);
+  return at >= 0 && at === all.lastIndexOf(item) ? [...list!, at] : null;
+}
+
 /** A piece of a text: written in the program, or read from $data. */
 export type Segment = { literal: string } | { path: Path };
 
@@ -38,7 +57,7 @@ const isText = (parts: Segment[], data: unknown) => parts.length > 1 || "literal
 
 export const read = (data: unknown, path: Path): unknown => path.reduce<any>((value, key) => value?.[key], data);
 
-/** A text, a number or an empty value, inside an object or row that exists. */
+/** A text, a number or an empty value, inside an object or list that exists. */
 function isEditable(data: unknown, path: Path): boolean {
   const parent = path.length ? read(data, path.slice(0, -1)) : null;
   const value = read(data, path);

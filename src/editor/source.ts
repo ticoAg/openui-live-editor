@@ -8,14 +8,14 @@ import { split, tokenize } from "@openuidev/lang-core";
 /** Start and end offsets in the program. */
 export type Span = [start: number, end: number];
 
-const NAME = /^[A-Za-z_]\w*$/;
-const CALL = /^[A-Z]\w*\s*\(/;
+export const NAME = /^[A-Za-z_]\w*$/;
+export const CALL = /^[A-Z]\w*\s*\(/;
 
 export const slice = (code: string, [start, end]: Span) => code.slice(start, end);
 export const replace = (code: string, [start, end]: Span, text: string) => code.slice(0, start) + text + code.slice(end);
 
 /** The offset after the string or comment that starts at i, or i when neither does. */
-function skip(code: string, i: number): number {
+export function skip(code: string, i: number): number {
   const c = code[i];
   if (c === '"' || c === "'") {
     let j = i + 1;
@@ -46,7 +46,7 @@ function trim(code: string, [start, end]: Span): Span {
 }
 
 /** The comma-separated items of the bracket at `open`. null when it never closes. */
-function items(code: string, open: number): Span[] | null {
+export function items(code: string, open: number): Span[] | null {
   const out: Span[] = [];
   let depth = 0;
   let start = open + 1;
@@ -83,19 +83,15 @@ export function statements(code: string): Map<string, Span> {
   return out;
 }
 
-/** A component statement's argument. An argument that is only a name leads to that statement's expression. */
-export function argument(code: string, id: string, index: number): Span | null {
+/** Where an expression is written: one that is only a name leads to that statement's expression. */
+export function resolve(code: string, span: Span): Span {
   const all = statements(code);
-  const call = all.get(id);
-  if (!call || !CALL.test(slice(code, call))) return null;
-  let span = items(code, code.indexOf("(", call[0]))?.[index] ?? null;
-  for (const seen = new Set<string>(); span; ) {
+  for (const seen = new Set<string>(); ; ) {
     const name = slice(code, span);
-    if (!NAME.test(name) || seen.has(name) || !all.has(name)) break;
+    if (!NAME.test(name) || seen.has(name) || !all.has(name)) return span;
     seen.add(name);
     span = all.get(name)!;
   }
-  return span;
 }
 
 /** The items of a list written as [...]. */
@@ -123,21 +119,6 @@ export function insideText(code: string): (offset: number) => boolean {
   return (offset) => spans.some(([start, end]) => offset >= start && offset < end);
 }
 
-/** The names root lists, in order. null when root holds anything but names, e.g. a component written in place. */
-export function modules(code: string): string[] | null {
-  const names = listItems(code, argument(code, "root", 0))?.map((span) => slice(code, span));
-  return names?.every((name) => NAME.test(name)) ? names : null;
-}
-
-export function setModules(code: string, names: string[]): string {
-  const span = argument(code, "root", 0);
-  const list = listItems(code, span);
-  if (!span || !list) return code;
-  // Up to the list's own closing bracket: a comment may follow it.
-  const close = code.indexOf("]", list.at(-1)?.[1] ?? span[0]);
-  return replace(code, [span[0], close + 1], `[${names.join(", ")}]`);
-}
-
 /** The names a span uses, without those that only appear in its text. */
 function references(code: string, span: Span): Set<string> {
   let bare = "";
@@ -150,27 +131,76 @@ function references(code: string, span: Span): Set<string> {
   return new Set(bare.match(/[A-Za-z_$]\w*/g));
 }
 
-export type Module = { name: string; hidden: boolean };
+/** One of root's children, as written there: a name, or a component in place. `key` tells two alike apart. */
+export type Module = { key: string; source: string; hidden: boolean };
+
+function rootList(code: string): Span | null {
+  const root = statements(code).get("root");
+  const first = root && CALL.test(slice(code, root)) ? items(code, code.indexOf("(", root[0]))?.[0] : null;
+  const span = first ? resolve(code, first) : null;
+  return listItems(code, span) && span;
+}
 
 /**
  * What root lists, plus the components nothing uses: those are the hidden ones. Hiding takes a
  * name off root's list and leaves its statement, so the program itself remembers it.
  */
 export function outline(code: string): Module[] | null {
-  const visible = modules(code);
-  if (!visible) return null;
+  const span = rootList(code);
+  if (!span) return null;
   const all = statements(code);
   const used = new Set<string>();
-  for (const [name, span] of all) for (const ref of references(code, span)) if (ref !== name) used.add(ref);
+  for (const [name, at] of all) for (const ref of references(code, at)) if (ref !== name) used.add(ref);
+  const count = new Map<string, number>();
+  const out = listItems(code, span)!.map((at): Module => {
+    const source = slice(code, at);
+    const nth = count.get(source) ?? 0;
+    count.set(source, nth + 1);
+    return { key: nth ? `${source}#${nth}` : source, source, hidden: false };
+  });
   const order = [...all.keys()];
-  const out: Module[] = visible.map((name) => ({ name, hidden: false }));
   for (const name of order) {
-    if (name === "root" || used.has(name) || !CALL.test(slice(code, all.get(name)!)) || /^(Query|Mutation)\b/.test(slice(code, all.get(name)!))) continue;
+    const text = slice(code, all.get(name)!);
+    if (name === "root" || used.has(name) || !CALL.test(text) || /^(Query|Mutation)\b/.test(text)) continue;
     // After the closest earlier statement that is on the list: where it was, unless its neighbours moved.
-    const before = order.slice(0, order.indexOf(name)).findLast((other) => out.some((m) => m.name === other));
-    out.splice(before ? out.findIndex((m) => m.name === before) + 1 : 0, 0, { name, hidden: true });
+    const before = order.slice(0, order.indexOf(name)).findLast((other) => out.some((m) => m.source === other));
+    out.splice(before ? out.findIndex((m) => m.source === before) + 1 : 0, 0, { key: name, source: name, hidden: true });
   }
   return out;
+}
+
+/** The program with these modules in this order. */
+export function arrange(code: string, modules: Module[]): string {
+  const span = rootList(code);
+  if (!span) return code;
+  const slots = listItems(code, span)!;
+  const shown = modules.filter((m) => !m.hidden).map((m) => m.source);
+  // Only the order changed: what is between them, line breaks and comments, stays.
+  if (shown.length === slots.length) return slots.reduceRight((text, slot, i) => replace(text, slot, shown[i]!), code);
+  // Up to the list's own closing bracket: a comment may follow it.
+  const close = code.indexOf("]", slots.at(-1)?.[1] ?? span[0]);
+  return replace(code, [span[0], close + 1], `[${shown.join(", ")}]`);
+}
+
+/** Whether a module can be hidden: it has a name, or can be given one. */
+export const canHide = ({ source }: Module) => NAME.test(source) || CALL.test(source);
+
+/** Hides a module or shows it again. Components written in place get a statement first, or hiding would lose them. */
+export function toggle(code: string, modules: Module[], key: string): string {
+  const flip = (m: Module) => (m.key === key ? { ...m, hidden: !m.hidden } : m);
+  if (NAME.test(modules.find((m) => m.key === key)!.source)) return arrange(code, modules.map(flip));
+  const taken = new Set(statements(code).keys());
+  let added = "";
+  const named = modules.map((m) => {
+    if (!CALL.test(m.source)) return m;
+    const kind = /^\w+/.exec(m.source)![0].toLowerCase();
+    let n = 1;
+    while (taken.has(kind + n)) n++;
+    taken.add(kind + n);
+    added += `\n${kind + n} = ${m.source}`;
+    return { ...m, source: kind + n };
+  });
+  return arrange(code, named.map(flip)).trimEnd() + added;
 }
 
 /** A program copied with its Markdown fence, without the fence. */

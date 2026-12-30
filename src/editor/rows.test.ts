@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { sampleData, sampleDsl } from "../sample";
 import { insertLine, insertRow, isPicked, removeLine, removeRow } from "./rows";
-import { argument } from "./source";
+import { items, statements } from "./source";
 
 const list = ["exam_results"];
 const doc = { dsl: sampleDsl, data: sampleData as any };
@@ -32,7 +32,7 @@ describe("rows of the data", () => {
 
 it("adds and removes a row written in the program", () => {
   const code = 't = Table(["x", "y"], [["m", 1], ["n", 2]])';
-  const at = (dsl: string) => argument(dsl, "t", 1)!;
+  const at = (dsl: string) => items(dsl, dsl.indexOf("(", statements(dsl).get("t")![0]))![1]!;
   expect(insertLine(code, at(code), 1, ["m", 1])).toContain('[["m", 1], ["",null], ["n", 2]]');
   expect(insertLine(code, at(code), 0, ["m", 1])).toContain('[["",null], ["m", 1], ["n", 2]]');
   expect(removeLine(code, at(code), 0)).toContain('[["n", 2]]');
