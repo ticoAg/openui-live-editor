@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { OpenUIError } from "@openuidev/react-lang";
 import { Code, PanelLeft, Redo2, Undo2 } from "lucide-react";
-import { Canvas, Outline, useHistory } from "./editor";
+import { Canvas, Outline, useHistory, type Change } from "./editor";
 import { withoutFence } from "./editor/source";
 import { sampleData, sampleDsl } from "./sample";
 import { SourcePane } from "./source-pane";
@@ -31,7 +31,7 @@ export function App() {
   const setDsl = useCallback((next: string, tag?: string) => change((doc) => (next === doc.dsl ? doc : { ...doc, dsl: next }), tag), [change]);
   const setData = useCallback((next: unknown, tag?: string) => change((doc) => (next === doc.data ? doc : { ...doc, data: next }), tag), [change]);
   const onDslChange = useCallback((next: string) => setDsl(next), [setDsl]);
-  const onDataChange = useCallback((next: unknown) => setData(next), [setData]);
+  const onChange = useCallback((next: Change) => change((doc) => ({ ...doc, ...next })), [change]);
   const onError = useCallback((list: OpenUIError[]) => setErrors([...new Set(list.map((e) => (e.statementId ? `${e.statementId}: ${e.message}` : e.message)))]), []);
 
   useEffect(() => {
@@ -72,7 +72,7 @@ export function App() {
       </nav>
       <div className="panes">
         {panes.outline && <aside className="left"><Outline dsl={dsl} data={data} onDslChange={onDslChange} onSelect={select} /></aside>}
-        <main ref={page}><article><Canvas dsl={dsl} data={data} onDslChange={onDslChange} onDataChange={onDataChange} onError={onError} /></article></main>
+        <main ref={page}><article><Canvas dsl={dsl} data={data} onChange={onChange} onError={onError} /></article></main>
         {panes.source && (
           <aside className="right">
             <SourcePane title="DSL" value={dsl} fileName={names.dsl} accept=".openui,.txt,.md,text/plain" errors={errors}

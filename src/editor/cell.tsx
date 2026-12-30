@@ -5,7 +5,7 @@ import { parseInput } from "./bindings";
  * A value edited where it stands. Enter or leaving saves, Escape puts it back. `view` is
  * how it looks until it is clicked, when that is not simply its text: 1,234 or **bold**.
  */
-export function Cell({ value, view, onSave }: { value: unknown; view?: ReactNode; onSave(value: string | number | null): void }) {
+export function Cell({ value, view, numeric, onSave }: { value: unknown; view?: ReactNode; /** An empty value stands for a number. */ numeric?: boolean; onSave(value: string | number | null): void }) {
   const ref = useRef<HTMLSpanElement>(null);
   const [open, setOpen] = useState(false);
   const text = value == null ? "" : String(value);
@@ -22,7 +22,7 @@ export function Cell({ value, view, onSave }: { value: unknown; view?: ReactNode
 
   const save = () => {
     const typed = ref.current!.textContent ?? "";
-    const next = typed === text ? undefined : parseInput(value, typed);
+    const next = typed === text ? undefined : parseInput(value == null && numeric ? 0 : value, typed);
     if (next === undefined || next === value) ref.current!.textContent = text;
     else onSave(next);
     setOpen(false);

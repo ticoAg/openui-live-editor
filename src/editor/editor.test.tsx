@@ -13,7 +13,7 @@ function Host(start: { dsl: string; data: unknown }) {
   const [dsl, setDsl] = useState(start.dsl);
   const [data, setData] = useState(start.data);
   now = { dsl, data };
-  return <Canvas dsl={dsl} data={data} onDslChange={setDsl} onDataChange={setData} />;
+  return <Canvas dsl={dsl} data={data} onChange={(next) => { if (next.dsl !== undefined) setDsl(next.dsl); if ("data" in next) setData(next.data); }} />;
 }
 const show = (dsl: string, data: unknown) => act(async () => root.render(<Host dsl={dsl} data={data} />));
 
@@ -87,6 +87,23 @@ it("edits a table written in the program, and several fields in one cell", async
   await type(find("80"), "85");
   expect(now.data).toEqual({ rows: [{ hi: 130, lo: 85 }] });
   expect(page.textContent).toContain("130/85 mmHg");
+});
+
+it("adds a row to type into, and removes one from everything that shows it", async () => {
+  await show(sampleDsl, sampleData);
+  const table = (n: number) => page.querySelectorAll("table")[n]!;
+  const press = async (n: number, row: number, label: string) => {
+    await act(async () => { table(n).rows[row]!.cells[0]!.querySelector<HTMLElement>(".oe-cell")!.focus(); });
+    await act(async () => table(n).closest(".oe-rows")!.querySelector<HTMLElement>(`[aria-label="${label}"]`)!.click());
+  };
+  await press(4, 3, "在下方加一行");
+  expect(document.activeElement).toBe(table(4).rows[4]!.cells[0]!.querySelector(".oe-cell"));
+  expect(now.data.daily_measurements[3]).toEqual({ date: "", weight_kg: null, waist_cm: null });
+  await press(0, 1, "删除这一行");
+  expect([0, 1, 2].map((n) => table(n).rows.length)).toEqual([5, 5, 5]);
+  expect(page.textContent).toContain("从 2023-05-15 的 7.8% 降至 2025-05-14 的 6.4%。");
+  await press(0, 2, "删除这一行"); // the summary reads this one
+  expect(table(0).rows).toHaveLength(5);
 });
 
 it("shows marks as the library does, and edits them as written", async () => {

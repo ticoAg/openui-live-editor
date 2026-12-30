@@ -112,6 +112,17 @@ export function strings(code: string, [start, end]: Span): Span[] {
   return out;
 }
 
+/** Tells whether an offset is in a string or a comment. */
+export function insideText(code: string): (offset: number) => boolean {
+  const spans: Span[] = [];
+  for (let i = 0; i < code.length; ) {
+    const next = skip(code, i);
+    if (next > i) spans.push([i, next]);
+    i = Math.max(next, i + 1);
+  }
+  return (offset) => spans.some(([start, end]) => offset >= start && offset < end);
+}
+
 /** The names root lists, in order. null when root holds anything but names, e.g. a component written in place. */
 export function modules(code: string): string[] | null {
   const names = listItems(code, argument(code, "root", 0))?.map((span) => slice(code, span));

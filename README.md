@@ -11,6 +11,7 @@ npm run dev
 
 - **标题、固定文案、表头**：点击修改，写回 DSL
 - **数值、表格单元格、文案里的数据**：点击修改，写回 `$data`，引用它的图表和文案一起更新
+- **表格行**：指向一行，右侧出现在下方加一行和删除这一行的按钮；手机上先点一下这一行
 - **模块**：左侧拖动排序，眼睛图标隐藏或恢复
 - **源码**：右上角打开，DSL 和 `$data` 各自可编辑、打开文件、下载
 
@@ -23,8 +24,8 @@ npm run dev
 ```tsx
 import { Canvas, Outline } from "./editor";
 
-<Outline dsl={dsl} data={data} onDslChange={setDsl} />
-<Canvas dsl={dsl} data={data} onDslChange={setDsl} onDataChange={setData} />
+<Outline dsl={dsl} data={data} onDslChange={(dsl) => setDoc((doc) => ({ ...doc, dsl }))} />
+<Canvas dsl={dsl} data={data} onChange={(change) => setDoc((doc) => ({ ...doc, ...change }))} />
 ```
 
 `src/editor` 不依赖示例页面的其他代码。
@@ -33,6 +34,7 @@ import { Canvas, Outline } from "./editor";
 
 - 渲染器告诉每个组件它来自哪条语句，由此找到对应的表达式：字符串在 DSL 里，`$data.a[0].b` 和 `@Each($data.a, "row", […row.b…])` 在数据里。
 - 改 DSL 时只替换那一小段文本，其余格式和注释不变。
+- 增删行改的是 `$data` 里的整条记录，用到它的表格和图表都会变。DSL 里按位置取的行（`$data.a[2]`）会跟着调整，仍指向原来那条；正被这样引用的行不能删。
 - 隐藏模块是把名字从 `root` 的列表里去掉，语句仍保留在 DSL 里，所以重新打开后还能恢复。用 `mergeStatements` 处理这份 DSL 会清掉隐藏的模块。
 
 ## 限制
